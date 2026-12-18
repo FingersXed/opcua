@@ -184,7 +184,10 @@ func (c *Client) transferSubscriptions(ctx context.Context, ids []uint32) (*ua.T
 // the TransferSubscriptionsRequest for subIDs. OPC 10000-4 5.14.3.2 sizes
 // and orders the results like the request's subscriptionIds, so a response
 // with another number of results is malformed: every id goes back to
-// recreate rather than being indexed by a result position.
+// recreate rather than being indexed by a result position. Only a Good
+// result moves a subscription to the new session; any other code leaves it
+// to be recreated (OPC 10000-4 6.7: "If TransferSubscriptions fails, the
+// Client needs to create a new Subscription").
 func splitTransferredSubscriptions(dlog *log.Logger, subIDs []uint32, results []*ua.TransferResult) (transferred, recreate []uint32, availableSeqs map[uint32][]uint32) {
 	availableSeqs = map[uint32][]uint32{}
 	if len(results) != len(subIDs) {
@@ -192,12 +195,12 @@ func splitTransferredSubscriptions(dlog *log.Logger, subIDs []uint32, results []
 	}
 	for i, id := range subIDs {
 		switch results[i].StatusCode {
-		case ua.StatusBadSubscriptionIDInvalid:
-			dlog.Printf("sub %d: transfer subscription failed", id)
-			recreate = append(recreate, id)
-		default:
+		case ua.StatusOK:
 			transferred = append(transferred, id)
 			availableSeqs[id] = results[i].AvailableSequenceNumbers
+		default:
+			dlog.Printf("sub %d: transfer subscription failed: %v", id, results[i].StatusCode)
+			recreate = append(recreate, id)
 		}
 	}
 	return transferred, recreate, availableSeqs

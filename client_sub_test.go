@@ -539,6 +539,19 @@ func TestSplitTransferredSubscriptions(t *testing.T) {
 		require.Empty(t, seqs)
 	})
 
+	// A server may refuse a single transfer with any Bad code (e.g. a Siemens
+	// S7-1500 answers BadUserAccessDenied for the subscription of an expired
+	// anonymous session).
+	t.Run("access denied", func(t *testing.T) {
+		transferred, recreate, seqs := splitTransferredSubscriptions(dlog, []uint32{42, 43}, []*ua.TransferResult{
+			{StatusCode: ua.StatusBadUserAccessDenied},
+			{StatusCode: ua.StatusOK, AvailableSequenceNumbers: []uint32{7}},
+		})
+		require.Equal(t, []uint32{43}, transferred)
+		require.Equal(t, []uint32{42}, recreate)
+		require.Equal(t, map[uint32][]uint32{43: {7}}, seqs)
+	})
+
 	t.Run("empty", func(t *testing.T) {
 		transferred, recreate, seqs := splitTransferredSubscriptions(dlog, []uint32{42}, nil)
 		require.Empty(t, transferred)
